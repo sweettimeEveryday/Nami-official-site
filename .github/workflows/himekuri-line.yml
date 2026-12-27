@@ -1,0 +1,42 @@
+name: 日めくり配信
+
+on:
+  schedule:
+    # 毎朝 7:00（日本時間）。GitHub の時刻は UTC なので 22:00 UTC（前日）を指定。
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+    inputs:
+      mmdd:
+        description: "テスト送信する日付（例 0101）。空なら今日の分"
+        required: false
+        default: ""
+      dry_run:
+        description: "true にすると、送らずに内容だけ確認"
+        required: false
+        default: "true"
+
+permissions:
+  contents: read
+  actions: write   # 60日で定期実行が止まらないよう、ワークフローを有効にし直すために使う
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 今日の画像を LINE で送る
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          TARGET_MMDD: ${{ github.event.inputs.mmdd }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: python3 himekuri/send.py
+
+  keepalive:
+    # 公開リポジトリは 60 日動きがないと定期実行が止まるため、毎日有効にし直しておく
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - name: 定期実行を有効なままにする
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable himekuri-line.yml --repo "${{ github.repository }}"
